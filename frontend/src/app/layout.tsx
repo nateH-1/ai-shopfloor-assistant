@@ -1,21 +1,8 @@
 import type { Metadata } from "next";
-import { Inter, Cinzel } from "next/font/google";
 import "./globals.css";
 import AuthGuard from "@/components/AuthGuard";
 import ThemeProvider from "@/components/ThemeProvider";
 import { themeInitializationScript } from "@/lib/theme";
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-});
-
-const cinzel = Cinzel({
-  variable: "--font-cinzel",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
 
 export const metadata: Metadata = {
   title: "Kuldeep - AI Manufacturing Assistant",
@@ -34,8 +21,11 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitializationScript }} />
       </head>
       <body
-        className={`${inter.variable} ${cinzel.variable} antialiased`}
-        style={{ fontFamily: "var(--font-inter), sans-serif" }}
+        className="antialiased"
+        style={{
+          fontFamily:
+            'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        }}
       >
         <ThemeProvider>
           <AuthGuard>{children}</AuthGuard>
