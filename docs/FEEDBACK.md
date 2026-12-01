@@ -1,8 +1,8 @@
 # Local answer feedback
 
 The manufacturing chatbot now supports Helpful / Not helpful votes, optional
-reasons and comments, changing a vote, and withdrawing feedback. No user login,
-Supabase account, additional database service, or additional dependency is needed.
+reasons and comments, changing a vote, and withdrawing feedback. Sign in to
+save feedback to your account. The app uses its existing local database.
 
 ## Using it
 
@@ -17,8 +17,9 @@ Existing answers from before this feature have no server answer ID and cannot
 be rated. New conversations survive refresh in the same tab using sessionStorage.
 Closing the tab clears that browser history; submitted feedback remains on disk
 for 7 days.
-Clearing cookies creates a new anonymous browser identity, so old feedback will
-no longer be editable from that browser.
+The same signed-in account can access a saved rating from another browser when
+it has the answer ID. Browser history stays in its original tab. Older
+browser-owned ratings expire on their original schedule.
 
 ## Storage and integrity
 
@@ -28,8 +29,7 @@ no longer be editable from that browser.
 - Each eligible answer gets a server-generated UUID, but it is not written to
   Chroma unless the user submits feedback.
 - Saved feedback includes the original question, answer, source citations, model
-  name, session ID, UTC creation time, and a hash of the anonymous browser
-  credential.
+  name, session ID, UTC creation time, and a hash of the feedback owner's key.
 - Each answer has one rating. PUT updates rating fields in that existing record;
   repeated clicks and retries cannot insert duplicate votes.
 - Chroma stores metadata and JSON with an explicit constant vector and no
@@ -44,18 +44,14 @@ no longer be editable from that browser.
 - DELETE removes the saved feedback record.
 - Saved feedback is automatically deleted after 7 days.
 
-The feedback HTTP endpoints accept only answer IDs, not arbitrary collection
-names. The Next.js proxy derives ownership from a random HttpOnly, SameSite=Strict
-cookie, checks Origin on browser requests, and sends a fixed ownership header to
-Flask. Feedback is scoped to that browser; it is not proof of a person's identity.
-This is intended for the existing trusted local deployment, not an authenticated
-multi-user public service. Keep Flask private; do not expose it directly to
-untrusted networks. Authentication was explicitly excluded from this feature.
+The Next.js proxy checks the browser request origin and forwards login
+credentials to Flask. Flask validates the session and uses the account ID to
+determine who owns the feedback. Where the app supports unique guest logins,
+guest feedback belongs to that login and follows the same retention policy.
 
 ## API
 
-Frontend proxy: /api/feedback/{message_id}
-Backend: same path. Internal header: X-Feedback-Owner (UUID browser credential).
+The frontend proxy and Flask both use `/api/feedback/{message_id}`.
 
 - GET: returns {feedback: null} or the current vote, reason, comment, updated_at.
 - PUT: JSON {vote: "helpful" | "not_helpful", reason?: string, comment?: string}.
@@ -64,7 +60,7 @@ Backend: same path. Internal header: X-Feedback-Owner (UUID browser credential).
   server loads the owned original question/answer snapshot by ID; client-supplied
   answer text and conversation history are not used. Returns a chat-shaped reply
   with sources and a new rateable message_id. No conversation memory is changed.
-- 400 invalid input, 401 missing browser identity, 404 absent or other-browser
+- 400 invalid input, 401 missing or expired login, 404 absent or another owner's
   answer, 413 oversized body, 503 local database failure (502 for proxy failures).
 
 Chat responses receive message_id for eligible answers. Unrated answers stay in
