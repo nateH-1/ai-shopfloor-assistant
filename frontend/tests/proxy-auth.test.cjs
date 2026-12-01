@@ -7,8 +7,7 @@ const ts = require("typescript");
 const { NextRequest } = require("next/server");
 
 const TAB_ID = "77a30f79-ab40-4da4-9418-d719ff1b2e0b";
-const OWNER = "291554e9-2d0a-4665-af69-a19ff2bd7f59";
-const COOKIE = `session=signed-browser-credential; manufacturing_feedback_browser=${OWNER}`;
+const COOKIE = "session=signed-browser-credential";
 
 function loadSource(filename, fetch) {
   const source = readFileSync(path.join(__dirname, "../src", filename), "utf8");
@@ -65,7 +64,7 @@ test("document list, upload, and delete proxies preserve tab authentication", as
   }
 });
 
-test("chat and feedback forward tab auth while deriving feedback ownership from its cookie", async () => {
+test("chat and feedback forward tab auth without forwarding client ownership claims", async () => {
   const messageId = "d0ab93eb-bea8-4243-b5db-c929597ba359";
   for (const [filename, method, url, body] of [
     ["app/api/chat/route.ts", "POST", "/api/chat", JSON.stringify({ message: "How does this work?" })],
@@ -76,7 +75,7 @@ test("chat and feedback forward tab auth while deriving feedback ownership from 
       forwarded = true;
       assert.equal(options.headers.get("cookie"), COOKIE);
       assert.equal(options.headers.get("x-tab-id"), TAB_ID);
-      assert.equal(options.headers.get("x-feedback-owner"), OWNER);
+      assert.equal(options.headers.has("x-feedback-owner"), false);
       assert.equal(options.headers.get("content-type"), "application/json");
       assert.equal(options.headers.has("x-user-id"), false);
       assert.equal(options.cache, "no-store");

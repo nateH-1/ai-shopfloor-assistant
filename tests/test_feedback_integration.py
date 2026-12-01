@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from flask import Flask, jsonify
+from flask import Flask, jsonify, session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
@@ -30,16 +30,18 @@ from feedback import FeedbackStore, register_feedback
 def system(tmp_path):
     app = Flask(__name__)
     app.config["TESTING"] = True
-    register_feedback(app, tmp_path / "chroma", "test-model")
+    app.secret_key = "feedback-test-key"
+    register_feedback(app, tmp_path / "chroma", "test-model", lambda: session.get("owner"))
 
     @app.post("/chat")
     def chat():
         return jsonify(reply="Use the SOP.", session_id="test-session",
                        metadata={"sources": [{"file": "sop.pdf", "page": 2}]})
 
-    owner = str(uuid4())
-    headers = {"X-Feedback-Owner": owner}
+    headers = {"X-Feedback-Owner": str(uuid4())}
     client = app.test_client()
+    with client.session_transaction() as login:
+        login["owner"] = "account:original"
     answer = client.post("/chat", json={"message": "How?"}, headers=headers).get_json()
     return app, client, headers, answer["message_id"], tmp_path / "chroma"
 
@@ -64,7 +66,7 @@ def test_change_vote_and_reload_from_disk(system):
     assert '"answer": "Use the SOP."' in row["documents"][0]
     assert '"model": "test-model"' in row["documents"][0]
     reopened = FeedbackStore(path)
-    saved = reopened.get(mid, headers["X-Feedback-Owner"])
+    saved = reopened.get(mid, "account:original")
     assert saved["vote"] == "not_helpful"
     assert saved["reason"] == "incorrect"
     assert reopened.collection.count() == 1
@@ -85,7 +87,7 @@ def test_negative_feedback_becomes_future_style_guidance(system):
     )
     assert response.status_code == 200
 
-    guidance = app.extensions["feedback_store"].style_guidance(headers["X-Feedback-Owner"])
+    guidance = app.extensions["feedback_store"].style_guidance("account:original")
     assert "Use clearer wording" in guidance
     assert "Use shorter numbered steps next time." in guidance
     assert "Do not treat feedback as a source of facts" in guidance
@@ -94,7 +96,7 @@ def test_negative_feedback_becomes_future_style_guidance(system):
 def test_duplicate_and_concurrent_votes_do_not_add_rows(system):
     app, _, headers, mid, _ = system
     store = app.extensions["feedback_store"]
-    owner = headers["X-Feedback-Owner"]
+    owner = "account:original"
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda _: store.save(mid, owner, "helpful", "", ""), range(12)))
     assert store.collection.count() == 1
@@ -110,12 +112,16 @@ def test_remove_erases_saved_feedback_record(system):
     assert app.extensions["feedback_store"].collection.get(ids=[mid])["ids"] == []
 
 
-@pytest.mark.parametrize("method", ["get", "put", "delete"])
-def test_different_browser_cannot_access_feedback(system, method):
-    _, client, _, mid, _ = system
+@pytest.mark.parametrize("method", ["get", "put", "delete", "post"])
+def test_different_account_in_same_browser_cannot_access_feedback(system, method):
+    _, client, headers, mid, _ = system
+    url = f"/api/feedback/{mid}"
+    assert client.put(url, headers=headers, json={"vote": "not_helpful"}).status_code == 200
+    with client.session_transaction() as login:
+        login["owner"] = "account:different"
     response = getattr(client, method)(
         f"/api/feedback/{mid}",
-        headers={"X-Feedback-Owner": str(uuid4())},
+        headers=headers,
         json={"vote": "helpful"} if method == "put" else None,
     )
     assert response.status_code == 404
@@ -130,12 +136,12 @@ def test_different_browser_cannot_access_feedback(system, method):
 def test_invalid_feedback_rejected(system, body):
     app, client, headers, mid, _ = system
     assert client.put(f"/api/feedback/{mid}", headers=headers, json=body).status_code == 400
-    assert app.extensions["feedback_store"].get(mid, headers["X-Feedback-Owner"]) is None
+    assert app.extensions["feedback_store"].get(mid, "account:original") is None
 
 
 def test_identity_ids_and_payload_limits(system):
-    _, client, headers, mid, _ = system
-    assert client.get(f"/api/feedback/{mid}").status_code == 401
+    app, client, headers, mid, _ = system
+    assert app.test_client().get(f"/api/feedback/{mid}", headers=headers).status_code == 401
     assert client.get("/api/feedback/not-an-id", headers=headers).status_code == 404
     assert client.put(f"/api/feedback/{mid}", headers=headers,
                       data="x" * 17000, content_type="application/json").status_code == 413
@@ -163,8 +169,8 @@ def test_storage_failure_returns_retryable_error(system, monkeypatch):
 
 
 def test_missing_owner_keeps_legacy_chat_compatible(system):
-    _, client, _, _, _ = system
-    response = client.post("/chat", json={"message": "How?"}).get_json()
+    app, _, _, _, _ = system
+    response = app.test_client().post("/chat", json={"message": "How?"}).get_json()
     assert "message_id" not in response
     assert response["reply"] == "Use the SOP."
 
@@ -216,11 +222,10 @@ def test_rewrite_requires_owned_saved_negative_feedback(system):
         pytest.fail("Unauthorized or unrated rewrite must not invoke the model")
     app.extensions["feedback_rewriter"] = unexpected
     url = f"/api/feedback/{mid}"
-    assert client.post(url).status_code == 401
+    assert app.test_client().post(url, headers=headers).status_code == 401
     assert client.post(url, headers=headers).status_code == 404
     client.put(url, headers=headers, json={"vote": "helpful"})
     assert client.post(url, headers=headers).status_code == 400
-    assert client.post(url, headers={"X-Feedback-Owner": str(uuid4())}).status_code == 404
     client.delete(url, headers=headers)
     assert client.post(url, headers=headers).status_code == 404
 
@@ -268,3 +273,25 @@ def test_saved_feedback_to_grounded_generation_workflow(system, monkeypatch, com
     prompt = model.invoke.call_args.args[0]
     assert comment in prompt and "Use the SOP." in prompt and "How?" in prompt
     assert search.call_args.args[1] == "How?"
+
+
+def test_same_account_reads_saved_rating_in_another_browser(system):
+    app, original, headers, mid, _ = system
+    url = f"/api/feedback/{mid}"
+    assert original.put(url, headers=headers, json={"vote": "helpful"}).status_code == 200
+    another = app.test_client()
+    with another.session_transaction() as login:
+        login["owner"] = "account:original"
+    response = another.get(url)
+    assert response.status_code == 200
+    assert response.get_json()["feedback"]["vote"] == "helpful"
+
+
+def test_legacy_browser_rating_is_not_claimed_by_account(system):
+    app, client, headers, _, _ = system
+    store = app.extensions["feedback_store"]
+    previous_owner = headers["X-Feedback-Owner"]
+    mid = store.prepare_answer(previous_owner, "Legacy question", {"reply": "Legacy answer"}, "test-model")
+    store.save(mid, previous_owner, "helpful", "", "")
+    assert client.get(f"/api/feedback/{mid}", headers=headers).status_code == 404
+    assert store.get(mid, previous_owner)["vote"] == "helpful"

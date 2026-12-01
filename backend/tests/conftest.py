@@ -29,6 +29,7 @@ def pytest_configure(config):
 
 _MOCKED = [
     "langchain_ollama",
+    "langchain_openai",
     "langchain_community",
     "langchain_community.vectorstores",
     "langchain_community.document_loaders",
