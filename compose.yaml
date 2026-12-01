@@ -46,6 +46,7 @@ services:
         FLASK_URL: http://backend:5000
     environment:
       FLASK_URL: http://backend:5000
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

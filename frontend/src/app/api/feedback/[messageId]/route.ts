@@ -34,7 +34,8 @@ async function proxy(req: NextRequest, context: Context) {
       headers: authHeaders(req, { "Content-Type": "application/json" }),
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(req.method === "POST" ? 120000 : 10000),
+      // A rewrite may use two Ollama calls, each with a 300-second timeout.
+      signal: AbortSignal.timeout(req.method === "POST" ? 620000 : 10000),
     });
     return NextResponse.json(await upstream.json(), {
       status: upstream.status, headers: { "Cache-Control": "no-store" },

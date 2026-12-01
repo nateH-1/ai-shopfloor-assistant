@@ -139,9 +139,12 @@ the app also needs Ollama and the local data and model directories.
 5. Build the images and start the app:
 
 ```powershell
-docker compose build
-docker compose up
 ```
+
+`docker compose up --build` builds the frontend and backend images and starts
+the app in one step. Run it the first time and after changing app code or a Dockerfile.
+Use `docker compose up` to start the app with the images you already built.
+Use `docker compose build` to build the images without starting the app.
 
 Keep that terminal window open, then open **http://localhost:3000**. Docker
 starts both the frontend and backend. Ollama stays running on Windows; Docker
