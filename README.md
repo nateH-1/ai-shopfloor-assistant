@@ -114,21 +114,34 @@ CHUNK_OVERLAP=200
 
 ### Run with Docker Compose
 
-To run the app in Docker on this computer:
+Docker Compose builds the frontend and backend images. Each machine running
+the app also needs Ollama and the local data and model directories.
 
 1. Start **Docker Desktop** and **Ollama**.
-2. Make sure Ollama has these models. You already downloaded them for this
-   setup; on a new computer, run:
+2. On a new computer, download the Ollama models:
 
    ```powershell
    ollama pull qwen2.5:7b
    ollama pull bge-m3
    ```
 
-3. From the project folder, run:
+3. From the project folder, create a root `.env` from `backend/.env.example`
+   if you don't already have one. Set a stable `FLASK_SECRET_KEY` for the
+   installation. For Ollama running on the Docker Desktop host, leave
+   `OLLAMA_BASE_URL` unset or use `http://host.docker.internal:11434`.
+
+4. Provide the local folders `chroma_db`, `knowledge_base`,
+   `backend/users_database`, and `.models`. For an existing installation,
+   use its data folders to retain documents and accounts. For a fresh
+   installation, create the first three folders and follow the speech setup
+   above to download the local Whisper model into `.models`. Upload documents
+   through the app before using document chat.
+
+5. Build the images and start the app:
 
 ```powershell
-docker compose up --build
+docker compose build
+docker compose up
 ```
 
 Keep that terminal window open, then open **http://localhost:3000**. Docker
