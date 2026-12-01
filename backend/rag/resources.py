@@ -5,20 +5,38 @@ import urllib.request
 import chromadb
 from chromadb.utils.embedding_functions import OllamaEmbeddingFunction
 from langchain_ollama import ChatOllama
-from langchain_openai import ChatOpenAI
 
 from rag.config import (
     CHROMA_DB_DIR,
     DEFAULT_OLLAMA_BASE_URL,
     DEFAULT_OLLAMA_MODEL,
+    DEFAULT_OLLAMA_EMBEDDING_MODEL,
     OLLAMA_NUM_CTX,
     OLLAMA_TIMEOUT_SECONDS,
 )
 
 
+class _OllamaRetrievalEmbeddings(OllamaEmbeddingFunction):
+    """Apply model-specific retrieval instructions when embedding queries."""
+
+    def embed_query(self, input: list[str]):
+        if self.model_name == "qwen3-embedding:0.6b":
+            input = [
+                "Instruct: Retrieve manufacturing documentation that answers the user's question.\n"
+                f"Query: {query}"
+                for query in input
+            ]
+        elif self.model_name == "embeddinggemma-2":
+            input = [f"task: search result | query: {query}" for query in input]
+        return self(input=input)
+
+
 def _create_collection() -> chromadb.Collection:
     """Open (or create) the persistent Chroma collection holding document chunks."""
-    ef = OllamaEmbeddingFunction(url=_ollama_settings()[1], model_name="bge-m3", timeout=300)
+    ef = _OllamaRetrievalEmbeddings(
+        url=_ollama_settings()[1],
+        model_name=os.getenv("OLLAMA_EMBEDDING_MODEL") or DEFAULT_OLLAMA_EMBEDDING_MODEL,
+    )
     client = chromadb.PersistentClient(path=CHROMA_DB_DIR)
     return client.get_or_create_collection(name="documents", embedding_function=ef)
 
@@ -26,16 +44,6 @@ def _create_collection() -> chromadb.Collection:
 def _ollama_settings() -> tuple[str, str]:
     return (os.getenv("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL,
             (os.getenv("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_BASE_URL).rstrip("/"))
-
-
-def _llm_settings() -> tuple[str, str]:
-    """Keep existing Ollama defaults outside Compose; allow explicit OpenAI selection."""
-    provider = (os.getenv("LLM_PROVIDER") or "ollama").strip().lower()
-    if provider == "ollama":
-        return provider, _ollama_settings()[0]
-    if provider == "openai":
-        return provider, os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
-    raise ValueError("LLM_PROVIDER must be 'openai' or 'ollama'.")
 
 
 def _create_ollama_llm(**extra) -> ChatOllama:
@@ -50,19 +58,13 @@ def _create_ollama_llm(**extra) -> ChatOllama:
     )
 
 
-def _create_llm() -> ChatOllama | ChatOpenAI:
-    """Create the answer / condense / feedback rewrite model."""
-    provider, model = _llm_settings()
-    if provider == "openai":
-        return ChatOpenAI(model=model, temperature=0)
+def _create_llm() -> ChatOllama:
+    """Create the main answer / condense model (local Ollama)."""
     return _create_ollama_llm()
 
 
-def _create_guard_llm() -> ChatOllama | ChatOpenAI:
-    """Create the off-topic classifier model (only needs YES/NO)."""
-    provider, model = _llm_settings()
-    if provider == "openai":
-        return ChatOpenAI(model=model, temperature=0, max_tokens=3)
+def _create_guard_llm() -> ChatOllama:
+    """Create the off-topic classifier model (same local model; only needs YES/NO)."""
     return _create_ollama_llm(num_predict=3)
 
 

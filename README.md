@@ -72,10 +72,9 @@ winget install OpenJS.NodeJS.LTS
 Install Ollama and download the chat and embedding models used by the app:
 ```powershell
 ollama pull qwen2.5:7b
-ollama pull bge-m3
+ollama pull nomic-embed-text:v1.5
 ```
-The app uses Ollama for answers and embeddings by default. An OpenAI API key is
-only needed if you explicitly set `LLM_PROVIDER=openai` for chat.
+The app uses Ollama for answers, feedback rewrites, and document embeddings.
 
 ---
 
@@ -122,7 +121,7 @@ the app also needs Ollama and the local data and model directories.
 
    ```powershell
    ollama pull qwen2.5:7b
-   ollama pull bge-m3
+   ollama pull nomic-embed-text:v1.5
    ```
 
 3. From the project folder, create a root `.env` from `backend/.env.example`
