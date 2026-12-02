@@ -16,33 +16,29 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { authHeaders } from "@/lib/server/authHeaders";
-import { feedbackOwner, newFeedbackOwner, rememberFeedbackOwner, hasForeignOrigin } from "@/lib/server/feedbackIdentity";
+import { hasForeignOrigin } from "@/lib/server/feedbackIdentity";
 
 const FLASK_URL = process.env.FLASK_URL ?? "http://localhost:5000";
 
 export async function POST(req: NextRequest) {
-  // Feedback endpoints use this same browser identity to keep anonymous votes
-  // scoped to the browser that received the answer.
   if (hasForeignOrigin(req)) {
     return NextResponse.json({ error: "Cross-site chat requests are not allowed." }, { status: 403 });
   }
-  const owner = feedbackOwner(req) ?? newFeedbackOwner();
   try {
     const body = await req.json();
 
     const upstream = await fetch(`${FLASK_URL}/chat`, {
       method: "POST",
-      // The header is server-to-server; browser JavaScript never receives it.
-      headers: authHeaders(req, { "Content-Type": "application/json", "X-Feedback-Owner": owner }),
+      headers: authHeaders(req, { "Content-Type": "application/json" }),
       body: JSON.stringify(body),
       cache: "no-store",
     });
 
     const data = await upstream.json();
 
-    const response = NextResponse.json(data, { status: upstream.status });
-    rememberFeedbackOwner(req, response, owner);
-    return response;
+    return NextResponse.json(data, {
+      status: upstream.status, headers: { "Cache-Control": "no-store" },
+    });
   } catch (err) {
     console.error("[/api/chat] upstream error:", err);
     return NextResponse.json(

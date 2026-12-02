@@ -229,15 +229,17 @@ test("requestFeedback returns saved feedback after a successful PUT", async () =
   assert.equal(requests[0].init.method, "PUT");
 });
 
-test("rewriteFeedback throws when the rewrite request fails", async () => {
-  const { api } = loadClient("feedbackApi.ts", {
-    fetch: async () => ({
+test("rewriteFeedback uses the authenticated tab and throws when the request fails", async () => {
+  const { api, requests } = loadClient("feedbackApi.ts", {
+    tabFetch: async () => ({
       ok: false,
       status: 500,
       json: async () => ({ error: "Rewrite failed" }),
     }),
   });
   await assert.rejects(api.rewriteFeedback("answer-1"), /Rewrite failed/);
+  assert.equal(requests[0].url, "/api/feedback/answer-1");
+  assert.equal(requests[0].init.method, "POST");
 });
 
 test("authenticate login succeeds when the response includes a user_id", async () => {

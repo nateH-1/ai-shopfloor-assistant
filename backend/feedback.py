@@ -42,7 +42,7 @@ def canonical_uuid(value):
 
 
 def owner_hash(value):
-    # The random browser cookie is a bearer credential; never store its raw value.
+    # Store a digest of the owner key.
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
@@ -258,7 +258,7 @@ class FeedbackStore:
             self.collection.delete(ids=[message_id])
 
 
-def register_feedback(app, database_path, model):
+def register_feedback(app, database_path, model, resolve_owner):
     """Attach storage lazily so missing feedback storage never prevents startup."""
     app.extensions["feedback_store"] = FeedbackStore(database_path)
     bp = Blueprint("feedback", __name__)
@@ -269,12 +269,14 @@ def register_feedback(app, database_path, model):
         # prompts and error responses are not answers that can be rated.
         if request.endpoint != "chat" or response.status_code != 200:
             return response
-        owner = canonical_uuid(request.headers.get("X-Feedback-Owner"))
         payload = response.get_json(silent=True)
-        if (not owner or not isinstance(payload, dict) or not payload.get("reply")
+        if (not isinstance(payload, dict) or not payload.get("reply")
                 or payload.get("metadata", {}).get("clarification")):
             return response
         try:
+            owner = resolve_owner()
+            if owner is None:
+                return response
             body = request.get_json(silent=True) or {}
             # A clarification reply may contain a filename rather than the question.
             # The chat route captures the original question before resolving it.
@@ -294,16 +296,15 @@ def register_feedback(app, database_path, model):
 
     @bp.route("/api/feedback/<message_id>", methods=["GET", "PUT", "DELETE", "POST"])
     def answer_feedback(message_id):
-        owner = canonical_uuid(request.headers.get("X-Feedback-Owner"))
-        if not owner:
-            return jsonify(error="Feedback browser identity is missing."), 401
-        if not canonical_uuid(message_id):
-            return jsonify(error="Answer not found."), 404
-        if request.content_length and request.content_length > 16384:
-            return jsonify(error="Feedback request is too large."), 413
-
         store = current_app.extensions["feedback_store"]
         try:
+            owner = resolve_owner()
+            if owner is None:
+                return jsonify(error="Please log in to access feedback."), 401
+            if not canonical_uuid(message_id):
+                return jsonify(error="Answer not found."), 404
+            if request.content_length and request.content_length > 16384:
+                return jsonify(error="Feedback request is too large."), 413
             if request.method == "POST":
                 snapshot, feedback = store.rewrite_input(message_id, owner)
                 payload = current_app.extensions["feedback_rewriter"](snapshot, feedback)
@@ -337,7 +338,7 @@ def register_feedback(app, database_path, model):
         except RewriteFeedbackRequired as exc:
             return jsonify(error=str(exc)), 400
         except LookupError:
-            # Do not reveal whether the answer belongs to a different browser.
+            # Do not reveal whether the answer belongs to another account.
             return jsonify(error="Answer not found."), 404
         except Exception:
             current_app.logger.exception("Local feedback storage failed")

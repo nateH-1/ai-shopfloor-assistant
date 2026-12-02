@@ -1,20 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authHeaders } from "@/lib/server/authHeaders";
-import { feedbackOwner, hasForeignOrigin } from "@/lib/server/feedbackIdentity";
+import { hasForeignOrigin } from "@/lib/server/feedbackIdentity";
 
 const FLASK_URL = process.env.FLASK_URL ?? "http://127.0.0.1:5000";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Context = { params: Promise<{ messageId: string }> };
 
 async function proxy(req: NextRequest, context: Context) {
-  // This proxy keeps the browser identity cookie private from client code and
-  // prevents a page from another origin from changing local feedback.
   if (hasForeignOrigin(req)) {
     return NextResponse.json({ error: "Cross-site feedback is not allowed." }, { status: 403 });
-  }
-  const owner = feedbackOwner(req);
-  if (!owner) {
-    return NextResponse.json({ error: "This browser cannot access that feedback. Start a new conversation." }, { status: 401 });
   }
   const { messageId } = await context.params;
   if (!UUID.test(messageId)) {
@@ -35,13 +29,13 @@ async function proxy(req: NextRequest, context: Context) {
     }
   }
   try {
-    // Only our HttpOnly cookie supplies ownership; ignore browser-supplied headers.
     const upstream = await fetch(`${FLASK_URL}/api/feedback/${messageId}`, {
       method: req.method,
-      headers: authHeaders(req, { "Content-Type": "application/json", "X-Feedback-Owner": owner }),
+      headers: authHeaders(req, { "Content-Type": "application/json" }),
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(req.method === "POST" ? 120000 : 10000),
+      // A rewrite may use two Ollama calls, each with a 300-second timeout.
+      signal: AbortSignal.timeout(req.method === "POST" ? 620000 : 10000),
     });
     return NextResponse.json(await upstream.json(), {
       status: upstream.status, headers: { "Cache-Control": "no-store" },
