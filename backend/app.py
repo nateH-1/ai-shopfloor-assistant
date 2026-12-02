@@ -88,10 +88,6 @@ CORS(app)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 register_transcription(app)
 
-# Feedback is stored separately from the document collection.  It does not
-# alter retrieval, prompts, citations, or the RAG answer flow.
-register_feedback(app, CHROMA_DB_DIR, _ollama_settings()[0])
-
 # ── Global state ─────────────────────────────────────────────────────────────
 collection: chromadb.Collection | None = None
 llm:        ChatOllama | None          = None
@@ -666,7 +662,7 @@ def chat():
             metadata["clarification"] = result["clarification"]
 
         total_time = time.time() - start_time
-        
+
         return jsonify({
             "reply":      result["reply"],
             "session_id": session_id,
@@ -957,6 +953,20 @@ def logout_user():
         _discard_login_memory(row["login_id"])
     g.pop("tab_user", None)
     return "", 204
+
+
+def _feedback_owner():
+    user = _current_user()
+    if user is None:
+        return None
+    if user["role"] == "Guest":
+        return f"guest:{user['login_id']}"
+    return f"account:{user['user_id']}"
+
+
+# Feedback is stored separately from the document collection.  It does not
+# alter retrieval, prompts, citations, or the RAG answer flow.
+register_feedback(app, CHROMA_DB_DIR, _ollama_settings()[0], _feedback_owner)
 
 
 @app.route("/roles/permissions", methods=["POST"])

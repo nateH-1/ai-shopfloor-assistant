@@ -2,7 +2,7 @@
 
 A Retrieval-Augmented Generation (RAG) chatbot with document upload, multi-document querying, and voice transcription.
 
-**Stack:** Flask + LangChain + ChromaDB + OpenAI (backend) · Next.js 15 + React 19 + TypeScript + Tailwind CSS (frontend)
+**Stack:** Flask + LangChain + ChromaDB + Ollama (backend) · Next.js 15 + React 19 + TypeScript + Tailwind CSS (frontend)
 
 ---
 
@@ -68,8 +68,13 @@ winget install OpenJS.NodeJS.LTS
 ```
 `npm` must be on your `PATH`. The start script calls `npm run dev` (and `npm install` with `-InstallDeps`) and will fail silently if Node isn't found.
 
-### OpenAI API key
-Create a `.env` file in the project root (see **Environment Setup** below). Chat and document embeddings currently require a valid key. Local speech transcription does not.
+### Ollama
+Install Ollama and download the chat and embedding models used by the app:
+```powershell
+ollama pull qwen2.5:7b
+ollama pull nomic-embed-text:v1.5
+```
+The app uses Ollama for answers, feedback rewrites, and document embeddings.
 
 ---
 
@@ -88,14 +93,14 @@ See [tab-specific authentication](docs/AUTHENTICATION.md) for independent tab
 logins, session expiration, and cookie configuration.
 
 Microphone transcription now runs locally with faster-whisper. Complete the
-[local speech setup](docs/LOCAL_SPEECH.md) before using the microphone. Speech
-recognition does not require an OpenAI key; chat and document embeddings still
-use their existing configuration.
+[local speech setup](docs/LOCAL_SPEECH.md) before using the microphone. Chat and
+embeddings use Ollama; speech recognition also runs locally.
 
 Create a `.env` file in the project root (one already exists as a template):
 
 ```env
-OPENAI_API_KEY=your-openai-api-key-here
+OLLAMA_MODEL=qwen2.5:7b
+OLLAMA_BASE_URL=http://localhost:11434
 
 # Optional overrides
 CHUNK_SIZE=1000
@@ -105,6 +110,48 @@ CHUNK_OVERLAP=200
 ---
 
 ## Startup
+
+### Run with Docker Compose
+
+Docker Compose builds the frontend and backend images. Each machine running
+the app also needs Ollama and the local data and model directories.
+
+1. Start **Docker Desktop** and **Ollama**.
+2. On a new computer, download the Ollama models:
+
+   ```powershell
+   ollama pull qwen2.5:7b
+   ollama pull nomic-embed-text:v1.5
+   ```
+
+3. From the project folder, create a root `.env` from `backend/.env.example`
+   if you don't already have one. Set a stable `FLASK_SECRET_KEY` for the
+   installation. For Ollama running on the Docker Desktop host, leave
+   `OLLAMA_BASE_URL` unset or use `http://host.docker.internal:11434`.
+
+4. Provide the local folders `chroma_db`, `knowledge_base`,
+   `backend/users_database`, and `.models`. For an existing installation,
+   use its data folders to retain documents and accounts. For a fresh
+   installation, create the first three folders and follow the speech setup
+   above to download the local Whisper model into `.models`. Upload documents
+   through the app before using document chat.
+
+5. Build the images and start the app:
+
+```powershell
+```
+
+`docker compose up --build` builds the frontend and backend images and starts
+the app in one step. Run it the first time and after changing app code or a Dockerfile.
+Use `docker compose up` to start the app with the images you already built.
+Use `docker compose build` to build the images without starting the app.
+
+Keep that terminal window open, then open **http://localhost:3000**. Docker
+starts both the frontend and backend. Ollama stays running on Windows; Docker
+connects to it automatically.
+
+To stop the app, press **Ctrl+C** in that terminal. Your documents and database
+stay in the project folder.
 
 ### Quick start (both servers)
 
