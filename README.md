@@ -107,9 +107,39 @@ CHUNK_SIZE=1000
 CHUNK_OVERLAP=200
 ```
 
+`FLASK_URL` tells the Next.js server how to reach Flask. With Docker Compose,
+set `FLASK_URL=http://backend:5000` in the root `.env`; Docker resolves the service
+name automatically, including when Caddy hosts the public domain. For manual
+local startup, copy `frontend/.env.local.example` to `frontend/.env.local` and
+use `FLASK_URL=http://localhost:5000`. `start-dev.ps1` already supplies that local
+default. Next.js does not read the root `.env` directly during manual startup.
+See [choosing FLASK_URL](docs/DEPLOYMENT.md#choosing-flask_url) for separate backend
+hosts, connectivity checks, and when a frontend rebuild is required.
+
 ---
 
 ## Startup
+
+### Give users prebuilt Docker images
+
+Users can run a release without installing Python, Node.js, or cloning the source.
+See [distributing the application](docs/DISTRIBUTION.md) for the image bundle,
+small configuration files, Ollama/model setup, and optional Caddy domain hosting.
+
+### Host on your own domain with Caddy
+
+See [the server deployment guide](docs/DEPLOYMENT.md) for DNS, HTTPS, Ollama,
+and persistent data setup. The optional `compose.caddy.yaml` adds Caddy with
+automatic certificates and configures the app for its public HTTPS origin.
+After setting `APP_DOMAIN` and `FLASK_SECRET_KEY` in the root `.env` and preparing
+the data/model folders, start it with:
+
+```shell
+docker compose -f compose.yaml -f compose.caddy.yaml up -d --build
+```
+
+The existing `docker compose up` workflow below still serves local development
+on `http://localhost:3000`.
 
 ### Run with Docker Compose
 
@@ -139,6 +169,7 @@ the app also needs Ollama and the local data and model directories.
 5. Build the images and start the app:
 
 ```powershell
+docker compose up --build
 ```
 
 `docker compose up --build` builds the frontend and backend images and starts

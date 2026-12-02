@@ -23,6 +23,8 @@ openai==1.66.3
 # Web framework
 flask==3.1.0
 flask-cors==5.0.1
+# Production WSGI server for Linux containers; local Windows startup uses Flask.
+gunicorn==27.0.1; sys_platform != "win32"
 
 # Utilities
 python-dotenv==1.0.1

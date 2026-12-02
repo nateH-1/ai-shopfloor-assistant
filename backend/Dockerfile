@@ -17,4 +17,6 @@ COPY . ./
 WORKDIR /app
 ENV PYTHONPATH=/app/backend
 EXPOSE 5000
-CMD ["python", "-c", "import app; app._initialize_sqlite(); app._init_store(); app._start_guest_cleanup(); app.app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)"]
+# Keep one process: conversation memory, document locks, and cleanup are in-process.
+# Threads allow health checks and other users' requests during model inference.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--worker-class", "gthread", "--threads", "8", "--timeout", "360", "--access-logfile", "-", "--error-logfile", "-", "wsgi:app"]

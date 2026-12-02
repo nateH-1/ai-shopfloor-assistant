@@ -1,0 +1,9 @@
+# APP_DOMAIN is a bare hostname, e.g. assistant.example.com.
+# Caddy obtains/renews TLS certificates and redirects HTTP to HTTPS.
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Keep Next.js API handlers and auth rewrites in the request path.
+	# In particular, Next.js translates /api/chat to Flask's /chat endpoint.
+	reverse_proxy frontend:3000
+}

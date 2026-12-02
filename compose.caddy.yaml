@@ -1,0 +1,39 @@
+# Public HTTPS deployment (Docker Compose v2.24.4+):
+# docker compose -f compose.yaml -f compose.caddy.yaml up -d --build
+services:
+  backend:
+    restart: unless-stopped
+    environment:
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:?Set a stable random FLASK_SECRET_KEY in .env}
+      SESSION_COOKIE_SECURE: "true"
+    # Caddy is the only published entry point in this deployment.
+    ports: !reset []
+
+  frontend:
+    restart: unless-stopped
+    environment:
+      # Origin checks must use the public HTTPS origin, not the Docker hostname.
+      APP_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN to your public hostname in .env}
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN to your public hostname in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Keep certificates and Caddy state across container recreations.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+
+volumes:
+  caddy_data:
+  caddy_config:
