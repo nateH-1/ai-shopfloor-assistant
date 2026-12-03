@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: process.env.DOCKER_STANDALONE === "1" ? "standalone" : undefined,
   serverExternalPackages: ["dictionary-en", "nspell"],
+  outputFileTracingIncludes: {
+    "/api/chat/spelling": ["./node_modules/dictionary-en/index.aff", "./node_modules/dictionary-en/index.dic"],
+  },
   async rewrites() {
     const backend = (process.env.FLASK_URL ?? "http://localhost:5000").replace(/\/$/, "");
     return [

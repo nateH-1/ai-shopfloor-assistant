@@ -9,9 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/backend
-COPY requirements.txt ./
-RUN python -m pip install -r requirements.txt
-COPY . ./
+COPY requirements-runtime.txt ./
+RUN python -m pip install --no-compile -r requirements-runtime.txt
+COPY *.py ./
+COPY rag/ ./rag/
 
 # Match start-dev.ps1's repository-root working directory and relative data paths.
 WORKDIR /app

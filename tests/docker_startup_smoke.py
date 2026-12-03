@@ -8,6 +8,7 @@ Container and test-volume creation/removal belong to the calling test harness.
 import argparse
 import http.cookiejar
 import json
+import re
 import secrets
 import ssl
 import sys
@@ -73,11 +74,20 @@ def main():
     headers, body = request(opener, base + "/")
     assert "text/html" in headers.get("Content-Type", ""), "Homepage is not HTML"
     assert b"<html" in body.lower(), "Homepage HTML is missing"
+    stylesheet = re.search(rb'href="(/_next/static/[^"]+\.css)"', body)
+    assert stylesheet, "Homepage is missing the Next.js stylesheet"
+    headers, css = request(opener, base + stylesheet[1].decode("ascii"))
+    assert "text/css" in headers.get("Content-Type", "") and css, "Stylesheet was not served"
     headers, body = request(opener, base + "/icon.png")
     assert body.startswith(b"\x89PNG\r\n\x1a\n"), "Static icon was not served"
     print("PASS: HTTPS homepage and static asset")
 
     identity = {"X-Tab-ID": str(uuid.uuid4()), "Origin": origin}
+    _, body = request(opener, base + "/api/chat/spelling", method="POST", headers=identity,
+                      data={"text": "steel zzzzqqqq"})
+    assert [s["start"] for s in json.loads(body)["spans"]] == [6], "Spelling dictionary unavailable"
+    print("PASS: Next.js spelling route and packaged dictionary")
+
     request(opener, base + "/api/documents", headers=identity, expected=401)
     headers, _ = request(opener, base + "/users/session", method="POST", headers=identity, expected=204)
     cookie_headers = headers.get_all("Set-Cookie", [])

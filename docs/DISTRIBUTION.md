@@ -1,60 +1,43 @@
 # Distribute the app as Docker images
 
-Yes: recipients can run prebuilt images without installing Python, Node.js, or
-cloning the source repository. Send the images and a small configuration bundle.
-An image is the packaged application; Docker creates running containers from it.
-
-Installing Ollama alone is not sufficient. Recipients also need Docker, the two
-Ollama models, an installation secret, and their documents. Microphone support
-requires a separate local Whisper model. Public domain hosting additionally
-requires DNS and reachable HTTPS ports. The steps below cover those requirements.
+Send `shopfloor-assistant.zip` to the recipient. It contains the frontend,
+backend and Caddy images, the Compose files, a blank environment template and
+`START-HERE.txt`. Recipients install Docker and Ollama, then follow that guide.
+The chat, embedding and optional speech model weights are downloaded separately.
 
 ## Prepare a release
 
-From the source repository, build the backend and frontend images. The frontend
-must be built with the internal Flask URL shown here so its compiled login
-rewrites agree with the recipient configuration:
+On the publisher's machine, use Python 3.8+, Docker CLI and Engine 28 or newer,
+and Docker Buildx with Linux containers. From the repository root run
 
 ```shell
-docker compose build backend
-docker compose build --build-arg FLASK_URL=http://backend:5000 frontend
-docker pull caddy:2-alpine
-docker image save --output shopfloor-images.tar shopfloor-assistant-backend:local shopfloor-assistant-frontend:local caddy:2-alpine
+python scripts/package_release.py
 ```
 
-These commands assume the default image names. If you set `BACKEND_IMAGE` or
-`FRONTEND_IMAGE` when building, use those tags in the save command and the supplied
-environment template too. Versioned tags are useful for distributing updates.
+Use `python3` if that is your Python command. The output is
+`dist/shopfloor-assistant.zip`. The default target is the Docker server's
+architecture. Use `--platform linux/amd64` for Intel/AMD hosts or
+`--platform linux/arm64` for ARM hosts. Cross-platform builds require a builder
+that supports the target. Send the ZIP built for the recipient's machine.
 
-Send this bundle, preserving the `docs` directory:
+The publisher builds the frontend with `FLASK_URL=http://backend:5000` for its
+login rewrites. The bundled Compose file uses the same address. Image tags
+in `.env.images.example` match the archive. Allow disk space for both the
+extracted image tar and the images loaded into Docker.
 
-- `shopfloor-images.tar`
-- `compose.images.yaml`
-- `compose.caddy.yaml`
-- `Caddyfile`
-- `.env.images.example`
-- `docs/DISTRIBUTION.md`
-- `docs/DEPLOYMENT.md` and `docs/LOCAL_SPEECH.md` for additional setup details
+Once the workflow is on the default branch, you can run **Package Docker
+release** under GitHub Actions to build a Linux amd64 bundle. The workflow
+loads the exported images on the runner and exercises the HTTPS redirect,
+frontend, login cookies and API routes through Caddy before uploading the
+artifact. Download the artifact and send the
+`shopfloor-assistant.zip` inside it.
 
-The recipient does not need `compose.yaml`, Dockerfiles, or separate source
-folders. The images contain application code and dependencies; containers do not
-hide that code from their owner. The Docker build excludes local secrets,
-accounts, documents, and model weights. Never include your actual `.env` or local
-data folders in the release bundle.
-
-Build Linux images for the recipient's CPU architecture. An ordinary local build
-targets the builder's architecture; an `amd64` archive is not a native `arm64`
-release. For another architecture, build and test a matching release with Docker
-Buildx before sending it. Docker Desktop recipients must use Linux containers.
-
-Instead of an archive, a publisher can push the two images to a container
-registry and supply the corresponding versioned `BACKEND_IMAGE` and
-`FRONTEND_IMAGE` values. Recipients then use `docker compose -f compose.images.yaml
-pull` after configuring `.env`. The configuration files are still required.
-
-Docker documents the archive workflow in [image
-save](https://docs.docker.com/reference/cli/docker/image/save/) and [image
-load](https://docs.docker.com/reference/cli/docker/image/load/).
+The archive uses an explicit list of shareable files. Your local `.env`,
+documents, databases and model weights stay on the publisher's machine. For
+registry distribution, push versioned application images to your registry,
+supply their tags in the environment template, then use
+`docker compose -f compose.images.yaml pull` on the recipient's host.
+For a public registry-based deployment, also run `docker pull caddy:2-alpine`.
 
 ## Recipient: one-time setup
 
@@ -76,7 +59,8 @@ load](https://docs.docker.com/reference/cli/docker/image/load/).
 
    Keep this secret and `COMPOSE_PROJECT_NAME` unchanged on later updates. The
    image names in `.env` must match the images supplied by your publisher.
-4. Download the models into the host's Ollama installation:
+4. Use Ollama on the host to download `qwen2.5:7b` for chat and
+   `nomic-embed-text:v1.5` for document embeddings.
 
    ```shell
    ollama pull qwen2.5:7b
@@ -91,15 +75,17 @@ load](https://docs.docker.com/reference/cli/docker/image/load/).
    [Ollama instructions](DEPLOYMENT.md#ollama). If Ollama is on another machine,
    set its reachable private address instead. `localhost` inside a container
    means that container, not the host.
-5. Download the speech model once if microphone transcription is needed:
+5. For microphone input, download the English-only Whisper `base.en` model
+   (`Systran/faster-whisper-base.en` on Hugging Face). Run this once in the
+   extracted folder.
 
    ```shell
    docker compose -f compose.images.yaml run --rm model-setup
    ```
 
-   This setup command writes the shared speech-model volume. Normal startup
-   mounts it read-only and does not repeat the download. Without this step,
-   text chat can work but microphone transcription reports missing model files.
+   The command saves the model in the shared speech volume. The backend mounts
+   it read-only and transcribes audio locally with faster-whisper. Text chat
+   works independently of the speech model.
 
 No Flask URL needs to be found for this setup. `compose.images.yaml` sets
 `FLASK_URL=http://backend:5000`: `backend` is the Docker service name and `5000`
@@ -111,7 +97,7 @@ does not change this internal connection.
 
 ```shell
 docker compose -f compose.images.yaml config --quiet
-docker compose -f compose.images.yaml up -d
+docker compose -f compose.images.yaml up -d --pull never
 docker compose -f compose.images.yaml ps
 ```
 
@@ -140,7 +126,7 @@ Switch the same installation to Caddy with:
 
 ```shell
 docker compose -f compose.images.yaml -f compose.caddy.yaml config --quiet
-docker compose -f compose.images.yaml -f compose.caddy.yaml up -d
+docker compose -f compose.images.yaml -f compose.caddy.yaml up -d --pull never
 ```
 
 Open `https://assistant.example.com`. The override removes the local frontend
@@ -171,7 +157,7 @@ publisher changed them, and recreate the containers:
 
 ```shell
 docker image load --input shopfloor-images.tar
-docker compose -f compose.images.yaml -f compose.caddy.yaml up -d
+docker compose -f compose.images.yaml -f compose.caddy.yaml up -d --pull never
 ```
 
 For registry updates, pull the configured images before running `up -d`. Keep the

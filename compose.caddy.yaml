@@ -15,6 +15,12 @@ services:
       # Origin checks must use the public HTTPS origin, not the Docker hostname.
       APP_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN to your public hostname in .env}
     ports: !reset []
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/icon.png').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
 
   caddy:
     image: caddy:2-alpine
@@ -26,13 +32,18 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
       # Keep certificates and Caddy state across container recreations.
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       frontend:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   caddy_data:

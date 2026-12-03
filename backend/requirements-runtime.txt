@@ -1,0 +1,27 @@
+# Core LLM / RAG framework
+langchain==0.3.25
+langchain-community==0.3.23
+langchain-text-splitters==0.3.8
+rank-bm25==0.2.2
+langchain-ollama==0.3.10
+
+# Vector database
+chromadb>=1.5.1
+
+# Document loading
+pypdf==5.4.0
+docx2txt==0.9
+beautifulsoup4==4.14.3
+lxml==6.0.2
+
+# Web framework and utilities
+flask==3.1.0
+flask-cors==5.0.1
+gunicorn==27.0.1; sys_platform != "win32"
+python-dotenv==1.0.1
+werkzeug==3.1.3
+pwdlib[argon2]>=0.2.1,<1.0
+
+# faster-whisper 1.2.1 uses the metadata_errors argument removed in PyAV 19.
+faster-whisper==1.2.1
+av==18.1.1

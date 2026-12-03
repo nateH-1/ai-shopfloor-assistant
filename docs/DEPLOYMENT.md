@@ -98,7 +98,8 @@ explain how these names and files are resolved.
 
 ### Ollama
 
-Start Ollama on the host and download the configured models:
+Start Ollama on the host and download `qwen2.5:7b` for chat and
+`nomic-embed-text:v1.5` for document embeddings.
 
 ```shell
 ollama pull qwen2.5:7b
@@ -138,8 +139,10 @@ mkdir -p chroma_db knowledge_base backend/users_database .models
 Missing folders cause startup to fail intentionally. Ensure Docker can read them
 and can write to the three data folders.
 
-If `.models/whisper-base.en` is not already installed, download it once using the
-backend image. This command temporarily makes the model mount writable:
+For microphone input, the backend runs the English-only Whisper `base.en` model
+locally with faster-whisper. To install it, use the backend image to download
+`Systran/faster-whisper-base.en` from Hugging Face into `.models/whisper-base.en`
+once. The setup command temporarily makes the model mount writable.
 
 ```shell
 docker compose build backend

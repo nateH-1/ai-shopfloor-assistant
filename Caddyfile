@@ -5,5 +5,10 @@
 
 	# Keep Next.js API handlers and auth rewrites in the request path.
 	# In particular, Next.js translates /api/chat to Flask's /chat endpoint.
-	reverse_proxy frontend:3000
+	reverse_proxy frontend:3000 {
+		transport http {
+			# Retire idle upstream connections before Node's 5s timeout.
+			keepalive 4s
+		}
+	}
 }

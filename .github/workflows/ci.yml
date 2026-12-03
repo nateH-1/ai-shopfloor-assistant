@@ -34,6 +34,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
+            backend/requirements-runtime.txt
             backend/requirements-test.txt
       - name: Install unit test dependencies
         run: python -m pip install -r requirements-test.txt
