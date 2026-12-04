@@ -129,29 +129,43 @@ the app also needs Ollama and the local data and model directories.
    installation. For Ollama running on the Docker Desktop host, leave
    `OLLAMA_BASE_URL` unset or use `http://host.docker.internal:11434`.
 
-4. Provide the local folders `chroma_db`, `knowledge_base`,
-   `backend/users_database`, and `.models`. For an existing installation,
-   use its data folders to retain documents and accounts. For a fresh
-   installation, create the first three folders and follow the speech setup
-   above to download the local Whisper model into `.models`. Upload documents
-   through the app before using document chat.
+4. Provide the local folders `chroma_db`, `knowledge_base`, and
+   `backend/users_database`. Reuse the existing folders to retain documents
+   and accounts. For a fresh installation, create empty folders and upload
+   documents through the app. To enable microphone transcription, follow the
+   speech setup above to install the Whisper files into `.models`.
 
-5. Build the images and start the app:
+5. Check your setup, then build and start the app:
 
-```powershell
-```
+~~~powershell
+.\check-docker-setup.ps1
+docker compose up --build
+~~~
 
-`docker compose up --build` builds the frontend and backend images and starts
-the app in one step. Run it the first time and after changing app code or a Dockerfile.
-Use `docker compose up` to start the app with the images you already built.
-Use `docker compose build` to build the images without starting the app.
+Keep that terminal open and visit http://localhost:3000. Use
+`docker compose up` to start previously built images, or `docker compose build`
+to build without starting. Ollama runs on the host. The setup check queries
+the Ollama endpoint from Windows, while the readiness endpoint below checks
+whether it is reachable from inside the backend container.
 
-Keep that terminal window open, then open **http://localhost:3000**. Docker
-starts both the frontend and backend. Ollama stays running on Windows; Docker
-connects to it automatically.
+In a second terminal, check startup and document-chat readiness:
 
-To stop the app, press **Ctrl+C** in that terminal. Your documents and database
-stay in the project folder.
+~~~powershell
+docker compose ps
+Invoke-RestMethod http://localhost:5000/api/health
+~~~
+
+Docker uses `/api/live` to check whether the web server can respond. The
+readiness response from `/api/health` includes `ready`, `has_documents`, and
+`llm_error`. If `llm_error` is set, check the Ollama connection or install the
+reported model. If `has_documents` is false, upload a document before trying
+document chat.
+
+Docker runs the Flask app in one Gunicorn worker with four request threads.
+The process shares conversation context and pending answers across requests.
+Restarting it clears that temporary state. Accounts, uploaded documents,
+the search index, and saved ratings use persistent host folders. Press
+**Ctrl+C** to stop the foreground Compose run.
 
 ### Quick start (both servers)
 

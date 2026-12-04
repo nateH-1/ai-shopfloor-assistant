@@ -173,6 +173,26 @@ def test_ollama_status_reports_unreachable_server():
         assert "not reachable" in resources._ollama_status()
 
 
+@pytest.mark.parametrize("installed, missing", [
+    (["embed:test"], "chat"),
+    (["chat:latest"], "embed:test"),
+    (["chat:latest", "embed:test"], None),
+])
+def test_ollama_status_checks_both_configured_models(monkeypatch, installed, missing):
+    monkeypatch.setenv("OLLAMA_MODEL", "chat")
+    monkeypatch.setenv("OLLAMA_EMBEDDING_MODEL", "embed:test")
+    with patch("rag.resources.urllib.request.urlopen") as urlopen, \
+         patch("rag.resources.json.load", return_value={
+             "models": [{"name": name} for name in installed],
+         }):
+        status = resources._ollama_status()
+    urlopen.assert_called_once()
+    if missing is None:
+        assert status is None
+    else:
+        assert f"ollama pull {missing}" in status
+
+
 def test_chat_explains_when_ollama_is_down(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "USERS_DB_PATH", tmp_path / "users.db")
     app_module._initialize_sqlite()

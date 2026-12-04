@@ -35,10 +35,14 @@ def _create_collection() -> chromadb.Collection:
     """Open (or create) the persistent Chroma collection holding document chunks."""
     ef = _OllamaRetrievalEmbeddings(
         url=_ollama_settings()[1],
-        model_name=os.getenv("OLLAMA_EMBEDDING_MODEL") or DEFAULT_OLLAMA_EMBEDDING_MODEL,
+        model_name=_ollama_embedding_model(),
     )
     client = chromadb.PersistentClient(path=CHROMA_DB_DIR)
     return client.get_or_create_collection(name="documents", embedding_function=ef)
+
+
+def _ollama_embedding_model() -> str:
+    return os.getenv("OLLAMA_EMBEDDING_MODEL") or DEFAULT_OLLAMA_EMBEDDING_MODEL
 
 
 def _ollama_settings() -> tuple[str, str]:
@@ -69,13 +73,14 @@ def _create_guard_llm() -> ChatOllama:
 
 
 def _ollama_status() -> str | None:
-    """None if the Ollama server is reachable and has the configured model, else a short reason."""
+    """Return a short reason if Ollama or a required model is unavailable."""
     model, base_url = _ollama_settings()
     try:
         with urllib.request.urlopen(f"{base_url}/api/tags", timeout=2) as resp:
             names = {m.get("name", "") for m in json.load(resp).get("models", [])}
     except Exception:
         return f"Ollama is not reachable at {base_url}. Start Ollama and try again."
-    if model not in names and f"{model}:latest" not in names:
-        return f"Ollama model {model!r} is not installed. Run: ollama pull {model}"
+    for required in dict.fromkeys((model, _ollama_embedding_model())):
+        if required not in names and f"{required}:latest" not in names:
+            return f"Ollama model {required!r} is not installed. Run: ollama pull {required}"
     return None

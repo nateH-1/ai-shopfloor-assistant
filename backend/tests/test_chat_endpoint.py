@@ -380,6 +380,14 @@ class TestHealthEndpoint:
         assert data["llm_error"] == error
         assert data["ready"] is False
 
+    def test_liveness_does_not_require_ollama_or_documents(self, client):
+        app_module.collection = None
+        with patch("app._ollama_status") as ollama_status:
+            response = client.get("/api/live")
+        assert response.status_code == 200
+        assert response.get_json() == {"status": "alive"}
+        ollama_status.assert_not_called()
+
     def test_returns_200(self, client):
         res = client.get("/api/health")
         assert res.status_code == 200

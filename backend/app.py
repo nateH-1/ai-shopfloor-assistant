@@ -1193,9 +1193,15 @@ def enable_guest():
 
 
 
+@app.get("/api/live")
+def liveness():
+    """Report whether the web server can handle a request."""
+    return jsonify(status="alive")
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
-    """Health / readiness check."""
+    """Report whether the backend prerequisites for document chat are present."""
     has_docs     = collection is not None and collection.count() > 0
     llm_error    = _ollama_status()
     return jsonify({

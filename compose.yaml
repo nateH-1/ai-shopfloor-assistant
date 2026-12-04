@@ -4,6 +4,7 @@ services:
     env_file: .env
     environment:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text:v1.5}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       # Host Windows paths in .env must not leak into the Linux container.
       STT_MODEL_PATH: /app/.models/whisper-base.en
@@ -31,9 +32,10 @@ services:
         target: /app/.models
         read_only: true
         bind:
-          create_host_path: false
+          create_host_path: true
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health', timeout=5)"]
+      # Readiness for document chat is reported separately by /api/health.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/live', timeout=5)"]
       interval: 30s
       timeout: 10s
       start_period: 30s
