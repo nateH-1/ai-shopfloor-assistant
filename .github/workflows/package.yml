@@ -1,0 +1,59 @@
+name: Package Docker release
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build the Linux amd64 release
+        run: python3 scripts/package_release.py --platform linux/amd64
+
+      - name: Load the release as a recipient
+        run: |
+          mkdir "$RUNNER_TEMP/recipient"
+          cd "$RUNNER_TEMP/recipient"
+          archive="$GITHUB_WORKSPACE/dist/shopfloor-assistant.zip"
+          unzip -q "$archive" -x shopfloor-images.tar
+          docker image rm shopfloor-assistant-backend:local shopfloor-assistant-frontend:local caddy:2-alpine
+          unzip -p "$archive" shopfloor-images.tar | docker image load
+          cp .env.images.example .env
+          sed -i "s/^FLASK_SECRET_KEY=$/FLASK_SECRET_KEY=$(openssl rand -hex 32)/" .env
+          echo 'APP_DOMAIN=localhost' >> .env
+
+      - name: Exercise HTTPS, sessions and API routes through Caddy
+        env:
+          COMPOSE_FILE: compose.images.yaml:compose.caddy.yaml
+        run: |
+          cd "$RUNNER_TEMP/recipient"
+          docker compose config --format json | jq -e '
+            ([.services[] | select(.ports | length > 0)] | length == 1)
+            and (.services.caddy.ports | length > 0)'
+          docker compose up -d --pull never --wait --wait-timeout 180
+          curl -kfSs --retry 10 --retry-all-errors --retry-delay 1 https://localhost/icon.png -o /dev/null
+          docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./root.crt
+          SSL_CERT_FILE="$PWD/root.crt" python3 "$GITHUB_WORKSPACE/tests/docker_startup_smoke.py" \
+            --base-url https://localhost --http-url http://localhost
+
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/recipient/.env" ]; then
+            cd "$RUNNER_TEMP/recipient"
+            docker compose -f compose.images.yaml -f compose.caddy.yaml logs --tail=80
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shopfloor-linux-amd64
+          path: dist/shopfloor-assistant.zip
+          compression-level: 0
+          if-no-files-found: error

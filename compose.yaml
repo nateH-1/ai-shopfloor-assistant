@@ -1,5 +1,6 @@
 services:
   backend:
+    image: ${BACKEND_IMAGE:-shopfloor-assistant-backend:local}
     build: ./backend
     env_file: .env
     environment:
@@ -7,6 +8,9 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       # Host Windows paths in .env must not leak into the Linux container.
       STT_MODEL_PATH: /app/.models/whisper-base.en
+    # Docker Desktop provides this name; host-gateway also supports Linux servers.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:5000:5000"
     volumes:
@@ -40,12 +44,13 @@ services:
       retries: 3
 
   frontend:
+    image: ${FRONTEND_IMAGE:-shopfloor-assistant-frontend:local}
     build:
       context: ./frontend
       args:
-        FLASK_URL: http://backend:5000
+        FLASK_URL: ${FLASK_URL:-http://backend:5000}
     environment:
-      FLASK_URL: http://backend:5000
+      FLASK_URL: ${FLASK_URL:-http://backend:5000}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
     ports:
       - "127.0.0.1:3000:3000"

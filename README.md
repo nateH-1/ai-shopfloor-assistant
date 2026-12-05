@@ -13,7 +13,7 @@ A Retrieval-Augmented Generation (RAG) chatbot with document upload, multi-docum
 
 - **Backend tests**: Python 3.12 runs the mocked Flask unit tests using
   `backend/requirements-test.txt`. Test dependency versions are kept aligned
-  with `backend/requirements.txt`. Ollama chat and embedding clients are mocked;
+  with `backend/requirements-runtime.txt`. Ollama chat and embedding clients are mocked;
   no API key, running backend, Ollama server, downloaded models, or vector
   database is required. These tests do not validate the full RAG dependency
   installation or live model quality; the evaluation scripts remain separate.
@@ -92,9 +92,10 @@ You only need to do this once after cloning, or when dependencies change.
 See [tab-specific authentication](docs/AUTHENTICATION.md) for independent tab
 logins, session expiration, and cookie configuration.
 
-Microphone transcription now runs locally with faster-whisper. Complete the
-[local speech setup](docs/LOCAL_SPEECH.md) before using the microphone. Chat and
-embeddings use Ollama; speech recognition also runs locally.
+For microphone transcription, the backend runs the English-only Whisper `base.en`
+model locally with faster-whisper. The one-time setup downloads
+`Systran/faster-whisper-base.en` from Hugging Face. Follow the instructions for
+your installation in the [local speech setup guide](docs/LOCAL_SPEECH.md).
 
 Create a `.env` file in the project root (one already exists as a template):
 
@@ -107,9 +108,49 @@ CHUNK_SIZE=1000
 CHUNK_OVERLAP=200
 ```
 
+`FLASK_URL` tells the Next.js server how to reach Flask. With Docker Compose,
+set `FLASK_URL=http://backend:5000` in the root `.env`; Docker resolves the service
+name automatically, including when Caddy hosts the public domain. For manual
+local startup, copy `frontend/.env.local.example` to `frontend/.env.local` and
+use `FLASK_URL=http://localhost:5000`. `start-dev.ps1` already supplies that local
+default. Next.js does not read the root `.env` directly during manual startup.
+See [choosing FLASK_URL](docs/DEPLOYMENT.md#choosing-flask_url) for separate backend
+hosts, connectivity checks, and when a frontend rebuild is required.
+
 ---
 
 ## Startup
+
+### Give users prebuilt Docker images
+
+From the repository root, run the following on a machine with Python 3.8+ and
+Docker 28+ with Buildx and Linux containers.
+
+```shell
+python scripts/package_release.py
+```
+
+Send `dist/shopfloor-assistant.zip` to a user with the same CPU architecture.
+They install Docker and Ollama, extract the ZIP and follow `START-HERE.txt` to
+run locally or serve their own HTTPS domain with Caddy. The **Package Docker
+release** GitHub Actions workflow also builds and tests a Linux amd64 ZIP.
+See [distributing the application](docs/DISTRIBUTION.md) for architecture
+selection, model downloads, administrator setup and updates.
+
+### Host on your own domain with Caddy
+
+See [the server deployment guide](docs/DEPLOYMENT.md) for DNS, HTTPS, Ollama,
+and persistent data setup. The optional `compose.caddy.yaml` adds Caddy with
+automatic certificates and configures the app for its public HTTPS origin.
+After setting `APP_DOMAIN` and `FLASK_SECRET_KEY` in the root `.env` and preparing
+the data/model folders, start it with:
+
+```shell
+docker compose -f compose.yaml -f compose.caddy.yaml up -d --build
+```
+
+The existing `docker compose up` workflow below still serves local development
+on `http://localhost:3000`.
 
 ### Run with Docker Compose
 
@@ -139,6 +180,7 @@ the app also needs Ollama and the local data and model directories.
 5. Build the images and start the app:
 
 ```powershell
+docker compose up --build
 ```
 
 `docker compose up --build` builds the frontend and backend images and starts

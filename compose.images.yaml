@@ -1,0 +1,57 @@
+# Fresh installations from prebuilt images; no application source is required.
+# Local: docker compose -f compose.images.yaml up -d
+# HTTPS: docker compose -f compose.images.yaml -f compose.caddy.yaml up -d
+services:
+  backend:
+    image: ${BACKEND_IMAGE:-shopfloor-assistant-backend:local}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:?Set a stable random FLASK_SECRET_KEY in .env}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text:v1.5}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      STT_MODEL_PATH: /app/.models/whisper-base.en
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - documents:/app/knowledge_base
+      - vectors:/app/chroma_db
+      - accounts:/app/backend/users_database
+      - speech_models:/app/.models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-shopfloor-assistant-frontend:local}
+    restart: unless-stopped
+    environment:
+      # Matches the auth rewrites baked into the distributed frontend image.
+      FLASK_URL: http://backend:5000
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Run explicitly once to download the local speech model into its volume.
+  # A normal `up` does not run setup or download model weights.
+  model-setup:
+    image: ${BACKEND_IMAGE:-shopfloor-assistant-backend:local}
+    profiles: [setup]
+    environment:
+      STT_MODEL_PATH: /app/.models/whisper-base.en
+    volumes:
+      - speech_models:/app/.models
+    command: ["python", "/app/backend/prepare_stt.py"]
+
+volumes:
+  documents:
+  vectors:
+  accounts:
+  speech_models:

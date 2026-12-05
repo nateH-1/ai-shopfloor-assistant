@@ -1,34 +1,39 @@
 # Local speech-to-text
 
-The microphone records audio in the browser. Next.js forwards it to Flask's
-`POST /api/transcribe`; faster-whisper transcribes it on the local backend host.
-The existing text input receives the result for review before sending it as chat.
-No recording is sent to OpenAI, Hugging Face, or Ollama. There is no cloud fallback.
-Ollama is not required for speech recognition, and switching the chat model to
-Ollama later does not require changing this speech path.
-
-This change is speech-only. Chat, feedback rewriting, document embeddings, and
-retrieval retain their existing configuration. The whole chatbot is not yet offline.
+The default speech-to-text model is the English-only Whisper `base.en`.
+Next.js forwards the browser's microphone recording to Flask at
+`POST /api/transcribe`. The backend transcribes it locally with faster-whisper
+and returns the text for review before you send it as chat. Ollama handles chat,
+feedback rewriting and document embeddings.
 
 ## One-time setup
 
-From the repository root, with Python 3.10+ and the project's virtual environment:
+Setup downloads the model from Hugging Face. [Systran/faster-whisper-base.en model card](https://huggingface.co/Systran/faster-whisper-base.en)
 
-```powershell
-.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-.\backend\venv\Scripts\python.exe backend/prepare_stt.py
+For the prebuilt Docker release, configure `.env` in the extracted folder,
+then run this command there to save the model in the speech volume.
+
+```shell
+docker compose -f compose.images.yaml run --rm model-setup
 ```
 
-The backend requirements include faster-whisper==1.2.1. The prepare_stt.py
-command downloads the `base.en` model into `.models/whisper-base.en`, ignored by
-Git. Internet is needed to download dependencies/model files once; transcription
-loads local files only (`local_files_only=True`). Copy that complete model folder
-and install dependencies in advance for an offline client deployment. The model
-origin is Whisper, but inference does not use OpenAI's hosted service or API key.
+For a source installation, run these commands from the repository root using
+the project's Python virtual environment.
 
-Restart Flask and Next.js after setup. The microphone's existing click-to-start,
-click-to-stop behavior is unchanged. On another computer in a LAN, browsers
-require HTTPS for microphone permission; localhost works during development.
+```powershell
+.\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\venv\Scripts\python.exe backend/prepare_stt.py
+```
+
+The backend requirements include `faster-whisper==1.2.1`. By default,
+`prepare_stt.py` saves the model in `.models/whisper-base.en`. For an offline
+source installation, copy the complete model folder and install the dependencies
+in advance. Transcription reads only local files (`local_files_only=True`)
+and works offline without an API key.
+
+Click the microphone to start recording and click it again to stop. Use HTTPS
+when accessing the app from another computer on the LAN so the browser can
+request microphone permission. Localhost also works during development.
 
 ## Configuration
 
@@ -61,8 +66,7 @@ actual microphone before choosing a deployment model.
 - Record: "What are the three basic steps of heat treatment of carbon steel?"
   Stop and confirm the text appears in the input before sending it.
 - Silence should report that no speech was detected rather than invent a question.
-- With model files installed, speech still works without `OPENAI_API_KEY` and
-  without internet. Chat may still need the key until migrated separately.
+- With the model files installed, speech recognition runs offline.
 - API: multipart form field `audio`; success is `{ "text": "..." }`.
 
 The upload limit is 25 MB, decoded duration is limited, and one transcription runs

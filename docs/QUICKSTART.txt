@@ -1,0 +1,45 @@
+AI Shopfloor Assistant
+
+Extract the entire ZIP into a permanent folder. Open a terminal there. Start
+Docker (Linux containers, Compose 2.24.4 or later) and Ollama on this computer.
+
+1. Load the supplied images. In Ollama, download qwen2.5:7b for chat and
+   nomic-embed-text:v1.5 for document embeddings.
+
+   docker image load --input shopfloor-images.tar
+   ollama pull qwen2.5:7b
+   ollama pull nomic-embed-text:v1.5
+
+2. Copy .env.images.example to .env in the same folder. Generate a signing
+   secret with the command below and paste it after FLASK_SECRET_KEY= in .env.
+
+   docker run --rm shopfloor-assistant-backend:local python -c "import secrets; print(secrets.token_hex(32))"
+
+   On native Linux, configure Ollama to listen on an address reachable from
+   Docker. See the Ollama setup in docs/DISTRIBUTION.md.
+
+3. Start the app and open http://localhost:3000 on this computer.
+
+   docker compose -f compose.images.yaml up -d --pull never
+
+   Register the first Admin before enabling public access. Upload a document
+   to use document chat.
+
+   To enable microphone input, run the command below once. It downloads the
+   English-only Whisper base.en model (Systran/faster-whisper-base.en) from
+   Hugging Face into the speech volume. The backend then transcribes audio
+   locally with faster-whisper, including when offline.
+
+   docker compose -f compose.images.yaml run --rm model-setup
+
+4. To host on your own domain, point its DNS record at this computer and allow
+   inbound TCP ports 80 and 443. Set APP_DOMAIN in .env to the bare hostname
+   (for example, assistant.example.com), then run both commands.
+
+   docker compose -f compose.images.yaml -f compose.caddy.yaml config --quiet
+   docker compose -f compose.images.yaml -f compose.caddy.yaml up -d --pull never
+
+   Open https:// followed by your hostname. Caddy manages the TLS certificate.
+
+Keep .env, the Compose project name and the Docker volumes across updates.
+See docs/DISTRIBUTION.md for remote admin setup, backups and troubleshooting.

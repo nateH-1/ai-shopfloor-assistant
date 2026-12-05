@@ -2,6 +2,14 @@
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 
+@font-face {
+  font-family: "Cinzel";
+  src: url("/fonts/Cinzel/Cinzel-VariableFont_wght.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+}
+
 /* Both dark palettes need the contrast adjustments in dark utilities. */
 @custom-variant dark (&:where(.dark, .dark *, .red, .red *));
 @custom-variant red (&:where(.red, .red *));
@@ -64,6 +72,7 @@
 }
 
 :root {
+  --font-cinzel: "Cinzel";
   color-scheme: light;
   --radius: 0.625rem;
   --background: #f3f4f6;
